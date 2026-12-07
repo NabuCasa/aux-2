@@ -7,6 +7,7 @@
 # Update channel: firmware polls the channel signed with these keys.
 substitutions:
   fw_channel_manifest: manifest.json
+  fw_beta_channel_manifest: manifest-beta.json
 
 esp32:
   framework:
