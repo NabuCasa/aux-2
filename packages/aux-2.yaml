@@ -656,3 +656,10 @@ sensor:
                 - select.set:
                     id: audio_output_selector
                     option: "Digital"
+
+text_sensor:
+  # Configuring this makes the device offer a dynamic Sendspin pairing code.
+  - platform: sendspin
+    type: pairing_code
+    id: sendspin_pairing_code
+    name: Sendspin pairing code
