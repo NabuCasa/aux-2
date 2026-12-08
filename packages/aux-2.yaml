@@ -480,6 +480,8 @@ light:
     chipset: ws2812
     channel_colors: GRB
     num_leds: 1
+    # Default (192) uses all S3 TX RMT memory; leave room for Grove transmitters
+    rmt_symbols: 48
     power_supply: led_power
     effects:
       - strobe:
@@ -668,3 +670,10 @@ sensor:
                 - select.set:
                     id: audio_output_selector
                     option: "Digital"
+
+text_sensor:
+  # Configuring this makes the device offer a dynamic Sendspin pairing code.
+  - platform: sendspin
+    type: pairing_code
+    id: sendspin_pairing_code
+    name: Sendspin pairing code
