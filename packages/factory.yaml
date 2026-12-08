@@ -30,3 +30,21 @@ update:
     id: update_http_request
     name: Firmware
     source: ${fw_manifest_base}/${fw_channel_manifest}
+
+switch:
+  - platform: template
+    id: beta_firmware
+    name: Beta firmware
+    icon: "mdi:test-tube"
+    disabled_by_default: true
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    on_turn_on:
+      - logger.log: "OTA updates set to use Beta firmware"
+      - lambda: id(update_http_request).set_source_url("${fw_manifest_base}/${fw_beta_channel_manifest}");
+      - component.update: update_http_request
+    on_turn_off:
+      - logger.log: "OTA updates set to use Production firmware"
+      - lambda: id(update_http_request).set_source_url("${fw_manifest_base}/${fw_channel_manifest}");
+      - component.update: update_http_request
