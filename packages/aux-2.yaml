@@ -7,18 +7,18 @@ esphome:
   friendly_name: Home Assistant Connect AUX-2
   name: connect-aux-2
   name_add_mac_suffix: true
-  min_version: 2026.11.0
+  min_version: 2026.12.0
   project:
     name: Nabu Casa.Home Assistant Connect AUX-2
     version: ${fw_version}
   on_boot:
     # Must run before improv_serial::setup() but still after the
-    # 250-priority network components (wifi (250), ethernet (250)), and
-    # w5500_link_monitor (250) have all completed setup() — all DISABLED.
-    # Activate exactly one interface based on the persisted use_wifi flag;
-    # the inactive component leaves SPI / the W5500 untouched so whichever
-    # wins owns the bus alone. Transitions to the other interface cross a
-    # reboot, driven by w5500_link_monitor (in Wi-Fi mode, on cable insert),
+    # 250-priority network components (wifi (250), ethernet (250)) have
+    # completed setup() — both DISABLED.
+    # Activate exactly one interface based on the persisted use_wifi flag.
+    # In Wi-Fi mode the ethernet driver is never installed; ethernet only
+    # polls the W5500 for a link. Transitions to the other interface cross a
+    # reboot, driven by ethernet.on_link_detected (in Wi-Fi mode, on cable insert),
     # ethernet.on_disconnect (in Ethernet mode, on cable removal), or
     # eth_boot_connect_check (in Ethernet mode, no cable/IP at boot).
     # List form so overlay packages (factory.yaml) can append their own
@@ -30,7 +30,6 @@ esphome:
               lambda: 'return id(use_wifi);'
             then:
               - wifi.enable:
-              - w5500_link_monitor.start: link_monitor
             else:
               - ethernet.enable:
               - script.execute: eth_boot_connect_check
@@ -68,10 +67,6 @@ psram:
   speed: 80MHz
   ignore_not_found: false  # AUX-2 has PSRAM, so this is safe
 
-external_components:
-  - source: github://NabuCasa/aux-2@main
-    components: [w5500_link_monitor]
-
 # Restored from NVS at boot. Drives which network interface comes up via the
 # on_boot lambda above. The "Network Interface" select component updates this
 # value and reboots so the change takes effect.
@@ -80,9 +75,9 @@ globals:
     type: bool
     restore_value: yes
     # Default Wi-Fi on a fresh/factory-reset device so improv_serial and the AP are
-    # available immediately for provisioning (no startup wait). w5500_link_monitor
-    # runs in Wi-Fi mode and, if a cable is present, fires on_link_up on its first
-    # poll (~2s) -> sets use_wifi=false -> reboot into Ethernet. restore_value keeps
+    # available immediately for provisioning (no startup wait). In Wi-Fi mode
+    # ethernet fires on_link_detected on its first poll (~2s) if a cable is
+    # present -> sets use_wifi=false -> reboot into Ethernet. restore_value keeps
     # the learned interface across reboots, so this initial_value only applies on the
     # very first boot (or after a factory reset).
     initial_value: 'true'
@@ -98,14 +93,18 @@ network:
     - ethernet
     - wifi
 
+spi:
+  id: spi_bus
+  clk_pin: 12
+  mosi_pin: 11
+  miso_pin: 13
+
 ethernet:
   id: eth_component
   enable_on_boot: false
   type: W5500
+  spi_id: spi_bus
   clock_speed: 80MHz
-  clk_pin: 12
-  mosi_pin: 11
-  miso_pin: 13
   cs_pin: 10
   interrupt_pin: 14
   reset_pin: 39
@@ -120,16 +119,9 @@ ethernet:
     - lambda: 'global_preferences->sync();'
     - delay: 500ms
     - button.press: restart_button
-
-# Active only on Wi-Fi-mode boots. Polls the W5500's PHYCFGR register over
-# SPI and fires on_link_up when a cable is detected, so we reboot into
-# ethernet mode. Inherits SPI host, pins, and clock speed from the ethernet
-# component above — only one of the two ever calls spi_bus_initialize() on
-# a given boot.
-w5500_link_monitor:
-  id: link_monitor
-  ethernet_id: eth_component
-  on_link_up:
+  # Wi-Fi-mode boots only: ethernet stays uninitialized and polls the W5500
+  # link bit; a detected cable reboots into ethernet mode.
+  on_link_detected:
     - globals.set:
         id: use_wifi
         value: 'false'
@@ -514,7 +506,7 @@ script:
   # Ethernet-mode boot with no cable never reaches CONNECTED, so on_disconnect
   # never fires and the device would stay in Ethernet mode forever. No IP
   # within 30s of boot → reboot into Wi-Fi. A false flip (cable in, DHCP slow)
-  # self-heals: w5500_link_monitor sees the link and flips right back.
+  # self-heals: ethernet.on_link_detected sees the link and flips right back.
   - id: eth_boot_connect_check
     then:
       - wait_until:
