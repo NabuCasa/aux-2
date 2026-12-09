@@ -102,7 +102,7 @@ ethernet:
   id: eth_component
   enable_on_boot: false
   type: W5500
-  clock_speed: 80MHz
+  clock_speed: 26.67MHz
   clk_pin: 12
   mosi_pin: 11
   miso_pin: 13
