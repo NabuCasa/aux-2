@@ -8,8 +8,6 @@ esphome:
   name: connect-aux-2
   name_add_mac_suffix: true
   min_version: 2026.11.0
-  includes:
-    - usb_speaker_connection.h
   project:
     name: Nabu Casa.Home Assistant Connect AUX-2
     version: ${fw_version}
@@ -55,10 +53,6 @@ esp32:
   framework:
     type: esp-idf
     version: recommended
-    components:
-      # 1.5.1 fixes playback interface detection on composite UAC1 devices.
-      - name: espressif/usb_host_uac
-        ref: 1.5.1
     advanced:
       nvs_encryption:
         key_id: 0
@@ -544,7 +538,12 @@ script:
           if (!id(auto_output_mode_switch).state) return;
           auto &selector = *id(audio_output_selector);
           const char *output = "USB";
-          if (!aux2::UsbSpeakerConnection::available(*id(usb_audio_hub))) {
+          // Older ESPHome releases support manual USB output but cannot detect an idle speaker.
+          const bool usb_available = [](const auto &hub) {
+            if constexpr (requires { hub.is_speaker_available(); }) return hub.is_speaker_available();
+            return false;
+          }(*id(usb_audio_hub));
+          if (!usb_available) {
             const float voltage = id(jack_detect_voltage).state;
             if (std::isnan(voltage)) return;
             if (voltage > 2.0f) {
