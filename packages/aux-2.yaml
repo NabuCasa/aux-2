@@ -7,7 +7,8 @@ esphome:
   friendly_name: Home Assistant Connect AUX-2
   name: connect-aux-2
   name_add_mac_suffix: true
-  min_version: 2026.11.0
+  # The USB query shipped in b3. A beta suffix here would exclude the final 2026.12.0 release.
+  min_version: 2026.12.0
   project:
     name: Nabu Casa.Home Assistant Connect AUX-2
     version: ${fw_version}
@@ -203,6 +204,9 @@ usb_host:
   id: usb_host_component
   enable_hubs: true
 
+usb_audio:
+  id: usb_audio_hub
+
 usb_uart:
   - id: usb_uart_zw
     type: CDC_ACM
@@ -306,12 +310,12 @@ audio_dac:
     bits_per_sample: 32bit  # Matches the DAC speaker's I2S slot width
 
 speaker:
-  # Router speaker to allow user to select between the DAC and TOSLink outputs
   - platform: router
     id: audio_router_speaker
     output_speakers:
       - i2s_audio_dac_speaker
       - i2s_audio_spdif_speaker
+      - usb_output_resampler
     bits_per_sample: 24
     num_channels: 2
     sample_rate: 48000
@@ -342,6 +346,20 @@ speaker:
     timeout: 5s
     buffer_duration: 50ms
     use_apll: true
+
+  - platform: usb_audio
+    id: usb_output_speaker
+    sample_rate: 48000
+    bits_per_sample: 16bit
+    num_channels: 2
+    buffer_size: 24576
+
+  - platform: resampler
+    id: usb_output_resampler
+    output_speaker: usb_output_speaker
+    sample_rate: 48000
+    bits_per_sample: 16
+    task_stack_in_psram: true
 
   # Virtual speakers to combine the announcement and media streams together into one output
   - platform: mixer
@@ -444,10 +462,14 @@ select:
     options:
       - "Analog"
       - "Digital"
+      - "USB"
     on_value:
       - router.speaker.switch_output:
           id: audio_router_speaker
           target_speaker: !lambda |-
+            if (x == "USB") {
+              return id(usb_output_resampler);
+            }
             if (x == "Digital") {
               return id(i2s_audio_spdif_speaker);
             }
@@ -511,6 +533,27 @@ binary_sensor:
             - light.turn_off: status_light
 
 script:
+  - id: select_connected_output
+    then:
+      - lambda: |-
+          if (!id(auto_output_mode_switch).state) return;
+          auto &selector = *id(audio_output_selector);
+          const char *output = "USB";
+          if (!id(usb_audio_hub).is_speaker_available()) {
+            const float voltage = id(jack_detect_voltage).state;
+            if (std::isnan(voltage)) return;
+            if (voltage > 2.0f) {
+              output = "Digital";
+            } else if (voltage < 0.8f || selector.current_option() == "USB") {
+              output = "Analog";
+            } else {
+              return;
+            }
+          }
+          if (selector.current_option() != output) {
+            selector.make_call().set_option(output).perform();
+          }
+
   # Ethernet-mode boot with no cable never reaches CONNECTED, so on_disconnect
   # never fires and the device would stay in Ethernet mode forever. No IP
   # within 30s of boot → reboot into Wi-Fi. A false flip (cable in, DHCP slow)
@@ -611,18 +654,7 @@ switch:
     entity_category: config
     disabled_by_default: true
     on_turn_on:
-      - lambda: |-
-          float v = id(jack_detect_voltage).state;
-          if (std::isnan(v)) return;
-          if (v < 0.8f) {
-            auto call = id(audio_output_selector).make_call();
-            call.set_option("Analog");
-            call.perform();
-          } else if (v > 2.0f) {
-            auto call = id(audio_output_selector).make_call();
-            call.set_option("Digital");
-            call.perform();
-          }
+      - script.execute: select_connected_output
 
 sensor:
   # 3.5 mm combo-jack detect (v3+ hardware only — pin floats on v2, so the
@@ -637,25 +669,8 @@ sensor:
     entity_category: diagnostic
     attenuation: 12db
     update_interval: 1s
-    on_value_range:
-      - below: 0.8
-        then:
-          - if:
-              condition:
-                switch.is_on: auto_output_mode_switch
-              then:
-                - select.set:
-                    id: audio_output_selector
-                    option: "Analog"
-      - above: 2.0
-        then:
-          - if:
-              condition:
-                switch.is_on: auto_output_mode_switch
-              then:
-                - select.set:
-                    id: audio_output_selector
-                    option: "Digital"
+    on_value:
+      - script.execute: select_connected_output
 
 text_sensor:
   # Configuring this makes the device offer a dynamic Sendspin pairing code.
