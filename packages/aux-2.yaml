@@ -56,13 +56,6 @@ esp32:
     advanced:
       nvs_encryption:
         key_id: 0
-    components:
-      # W5500 driver 1.0.1 plus the RX stall fix from espressif/esp-eth-drivers#203.
-      # Remove once a fixed driver is released and ESPHome uses it.
-      - name: espressif/w5500
-        source: https://github.com/esphome-libs/esp-eth-drivers.git
-        ref: f820b7a1c6d2032af1307b838e70e13a0514b6a9
-        path: w5500
     sdkconfig_options:
       # Moves instructions and read only data from flash into PSRAM on boot.
       # Both enabled allows instructions to execute while a flash operation is in progress without needing to be placed in IRAM.
