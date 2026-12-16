@@ -54,7 +54,7 @@ jobs:
             uvx --from "esphome==${esphome_version}" esphome compile "$config"
           done
 
-  # What "take control" produces must build with the latest ESPHome release.
+  # What "take control" produces must build with the latest supported ESPHome release.
   build-adopted:
     runs-on: ubuntu-latest
     steps:
@@ -76,5 +76,4 @@ jobs:
             ssid: test-ssid
             password: test-password
           EOF
-          uvx esphome version
-          uvx esphome compile adopted-test.yaml
+          uvx --from "esphome>=2026.12.0b3" esphome compile adopted-test.yaml
