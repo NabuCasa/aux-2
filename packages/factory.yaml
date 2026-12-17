@@ -48,3 +48,15 @@ switch:
       - logger.log: "OTA updates set to use Production firmware"
       - lambda: id(update_http_request).set_source_url("${fw_manifest_base}/${fw_channel_manifest}");
       - component.update: update_http_request
+
+# Factory firmware only: this driver needs ESP-IDF 6, and adopted configs must
+# still build with ESPHome releases that use ESP-IDF 5.
+esp32:
+  framework:
+    components:
+      # W5500 driver 1.0.1 plus the RX stall fix from espressif/esp-eth-drivers#203.
+      # Remove once a fixed driver is released and ESPHome uses it.
+      - name: espressif/w5500
+        source: https://github.com/esphome-libs/esp-eth-drivers.git
+        ref: f820b7a1c6d2032af1307b838e70e13a0514b6a9
+        path: w5500

@@ -61,6 +61,8 @@ esp32:
       # Both enabled allows instructions to execute while a flash operation is in progress without needing to be placed in IRAM.
       CONFIG_SPIRAM_RODATA: "y"
       CONFIG_SPIRAM_FETCH_INSTRUCTIONS: "y"
+      # W5500 holds 16 KB of received frames; a larger window lets senders overflow it.
+      CONFIG_LWIP_TCP_WND_DEFAULT: "11488"
 
 psram:
   id: psram_component
@@ -102,7 +104,7 @@ ethernet:
   id: eth_component
   enable_on_boot: false
   type: W5500
-  clock_speed: 80MHz
+  clock_speed: 26.67MHz
   clk_pin: 12
   mosi_pin: 11
   miso_pin: 13
